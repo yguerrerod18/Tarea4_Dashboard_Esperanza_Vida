@@ -1,374 +1,398 @@
 
+
 import streamlit as st
 import pandas as pd
-import numpy as np
 import plotly.express as px
 from scipy import stats
+from pathlib import Path
 
 # --------------------------------------------------
 # 1. Configuración de la aplicación
 # --------------------------------------------------
 
 st.set_page_config(
-    page_title="Esperanza de vida en el mundo",
+    page_title="Análisis de esperanza de vida",
     page_icon="🌍",
     layout="wide"
 )
 
-st.title(" Análisis de la esperanza de vida en el mundo")
-st.markdown(
-    "Exploración de indicadores de salud, educación y desarrollo "
-    "en 193 países durante el periodo 2000–2015."
+st.title("🌍 Análisis de la esperanza de vida en el mundo")
+st.write(
+    "Explora la esperanza de vida en diferentes países "
+    "entre los años 2000 y 2015."
 )
 
 # --------------------------------------------------
-# 2. Carga de datos
+# 2. Carga y validación de los datos
 # --------------------------------------------------
 
 @st.cache_data
 def cargar_datos():
-    datos = pd.read_csv("Life Expectancy Data.csv")
+    archivo = Path(__file__).parent / "Life Expectancy Data.csv"
+
+    if not archivo.exists():
+        raise FileNotFoundError(
+            "No se encontró el archivo Life Expectancy Data.csv."
+        )
+
+    datos = pd.read_csv(archivo)
     datos.columns = datos.columns.str.strip()
+
+    columnas_requeridas = [
+        "Country",
+        "Year",
+        "Status",
+        "Life expectancy",
+        "Schooling",
+        "Adult Mortality"
+    ]
+
+    faltantes = [
+        columna for columna in columnas_requeridas
+        if columna not in datos.columns
+    ]
+
+    if faltantes:
+        raise ValueError(
+            f"Faltan columnas necesarias en el archivo: {faltantes}"
+        )
+
     return datos
 
-df = cargar_datos()
+
+try:
+    df = cargar_datos()
+except (FileNotFoundError, ValueError, pd.errors.ParserError) as error:
+    st.error(f"Error al cargar los datos: {error}")
+    st.stop()
 
 # --------------------------------------------------
-# 3. Filtros interactivos
+# 3. Filtros de exploración
 # --------------------------------------------------
 
-st.sidebar.header("Filtros de consulta")
+st.sidebar.header("Filtros de exploración")
 
-estatus_disponibles = ["Todos"] + sorted(df["Status"].dropna().unique().tolist())
+estados = ["Todos"] + sorted(df["Status"].dropna().unique().tolist())
 
-estatus_seleccionado = st.sidebar.selectbox(
-    "Seleccione el estatus de desarrollo:",
-    estatus_disponibles
+estado_seleccionado = st.sidebar.selectbox(
+    "Selecciona el tipo de país:",
+    estados
 )
 
 anio_min = int(df["Year"].min())
 anio_max = int(df["Year"].max())
 
 rango_anios = st.sidebar.slider(
-    "Seleccione el periodo:",
+    "Selecciona el rango de años:",
     min_value=anio_min,
     max_value=anio_max,
-    value=(anio_min, anio_max),
-    step=1
+    value=(anio_min, anio_max)
 )
 
-# Aplicar filtros
 df_filtrado = df[
     df["Year"].between(rango_anios[0], rango_anios[1])
 ].copy()
 
-if estatus_seleccionado != "Todos":
+if estado_seleccionado != "Todos":
     df_filtrado = df_filtrado[
-        df_filtrado["Status"] == estatus_seleccionado
+        df_filtrado["Status"] == estado_seleccionado
     ]
 
-# Datos válidos para los análisis de esperanza de vida
-df_vida = df_filtrado.dropna(subset=["Life expectancy"])
+df_analisis = df_filtrado.dropna(
+    subset=["Life expectancy"]
+)
+
+if df_analisis.empty:
+    st.warning(
+        "No hay registros disponibles para los filtros seleccionados."
+    )
+    st.stop()
 
 # --------------------------------------------------
-# 4. Indicadores principales
+# 4. Exploración de datos
 # --------------------------------------------------
 
-st.header("1. Resumen general")
+st.header("1. Exploración de los datos")
+
+st.write(
+    "Los siguientes indicadores resumen la información "
+    "de acuerdo con los filtros seleccionados."
+)
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Registros filtrados", f"{len(df_filtrado):,}")
-col2.metric("Países", f"{df_filtrado['Country'].nunique():,}")
-
-if not df_vida.empty:
-    promedio = df_vida["Life expectancy"].mean()
-    desviacion = df_vida["Life expectancy"].std()
-
-    col3.metric("Esperanza de vida promedio", f"{promedio:.2f} años")
-    col4.metric("Desviación estándar", f"{desviacion:.2f} años")
-else:
-    col3.metric("Esperanza de vida promedio", "Sin datos")
-    col4.metric("Desviación estándar", "Sin datos")
-
-st.caption(
-    "Los indicadores se actualizan de acuerdo con los filtros seleccionados. "
-    "Los cálculos de esperanza de vida utilizan registros con valores disponibles."
+col1.metric("Registros", f"{len(df_analisis):,}")
+col2.metric(
+    "Países",
+    f"{df_analisis['Country'].nunique():,}"
+)
+col3.metric(
+    "Esperanza de vida promedio",
+    f"{df_analisis['Life expectancy'].mean():.2f} años"
+)
+col4.metric(
+    "Desviación estándar",
+    f"{df_analisis['Life expectancy'].std():.2f}"
 )
 
+st.subheader("Tabla de datos")
+st.dataframe(df_filtrado, width="stretch")
+
 # --------------------------------------------------
-# 5. Exploración de datos
+# 5. Visualizaciones
 # --------------------------------------------------
 
-st.header("2. Exploración de los datos")
+st.header("2. Visualizaciones")
+
+# Gráfico 1: promedio por tipo de país
+
+st.subheader("Esperanza de vida según el tipo de país")
+
+promedio_estado = (
+    df_analisis.groupby("Status")["Life expectancy"]
+    .mean()
+    .reset_index()
+)
+
+fig1 = px.bar(
+    promedio_estado,
+    x="Status",
+    y="Life expectancy",
+    color="Status",
+    labels={
+        "Status": "Tipo de país",
+        "Life expectancy": "Esperanza de vida promedio (años)"
+    },
+    title="Promedio de esperanza de vida por tipo de país"
+)
+
+st.plotly_chart(fig1, width="stretch")
+
+# Gráfico 2: evolución anual
+
+st.subheader("Evolución de la esperanza de vida")
+
+promedio_anual = (
+    df_analisis.groupby("Year")["Life expectancy"]
+    .mean()
+    .reset_index()
+)
+
+fig2 = px.line(
+    promedio_anual,
+    x="Year",
+    y="Life expectancy",
+    markers=True,
+    labels={
+        "Year": "Año",
+        "Life expectancy": "Esperanza de vida promedio (años)"
+    },
+    title="Evolución anual de la esperanza de vida"
+)
+
+st.plotly_chart(fig2, width="stretch")
+
+# Gráfico 3: escolaridad
+
+st.subheader("Escolaridad y esperanza de vida")
+
+datos_escolaridad = df_analisis.dropna(
+    subset=["Schooling", "Life expectancy"]
+)
+
+fig3 = px.scatter(
+    datos_escolaridad,
+    x="Schooling",
+    y="Life expectancy",
+    color="Status",
+    hover_name="Country",
+    labels={
+        "Schooling": "Años de escolaridad",
+        "Life expectancy": "Esperanza de vida (años)",
+        "Status": "Tipo de país"
+    },
+    title="Relación entre escolaridad y esperanza de vida"
+)
+
+st.plotly_chart(fig3, width="stretch")
+
+# Gráfico 4: mortalidad adulta
+
+st.subheader("Mortalidad adulta y esperanza de vida")
+
+datos_mortalidad = df_analisis.dropna(
+    subset=["Adult Mortality", "Life expectancy"]
+)
+
+fig4 = px.scatter(
+    datos_mortalidad,
+    x="Adult Mortality",
+    y="Life expectancy",
+    color="Status",
+    hover_name="Country",
+    labels={
+        "Adult Mortality": "Mortalidad adulta",
+        "Life expectancy": "Esperanza de vida (años)",
+        "Status": "Tipo de país"
+    },
+    title="Relación entre mortalidad adulta y esperanza de vida"
+)
+
+st.plotly_chart(fig4, width="stretch")
+
+# Gráfico 5: distribución
+
+st.subheader("Distribución de la esperanza de vida")
+
+fig5 = px.box(
+    df_analisis,
+    x="Status",
+    y="Life expectancy",
+    color="Status",
+    labels={
+        "Status": "Tipo de país",
+        "Life expectancy": "Esperanza de vida (años)"
+    },
+    title="Distribución de la esperanza de vida por tipo de país"
+)
+
+st.plotly_chart(fig5, width="stretch")
+
+# --------------------------------------------------
+# 6. Prueba estadística
+# --------------------------------------------------
+
+st.header("3. Comparación estadística")
 
 st.write(
-    "La siguiente tabla permite consultar los registros que cumplen "
-    "los filtros seleccionados."
+    "Se utiliza la prueba t de Welch para comparar el promedio "
+    "de esperanza de vida entre países desarrollados y en desarrollo."
 )
 
-st.dataframe(
-    df_filtrado,
-    use_container_width=True,
-    hide_index=True
+st.info(
+    "Esta comparación utiliza todos los registros disponibles "
+    "del periodo 2000-2015, independientemente de los filtros seleccionados."
 )
 
-# --------------------------------------------------
-# 6. Visualizaciones interactivas
-# --------------------------------------------------
-
-st.header("3. Visualización de resultados")
-
-if df_vida.empty:
-    st.warning("No hay registros disponibles para los filtros seleccionados.")
-else:
-
-    # Gráfico 1: Esperanza de vida por estatus
-    st.subheader("Esperanza de vida según el nivel de desarrollo")
-
-    resumen_status = (
-        df_vida.groupby("Status")["Life expectancy"]
-        .mean()
-        .reset_index()
-    )
-
-    fig_status = px.bar(
-        resumen_status,
-        x="Status",
-        y="Life expectancy",
-        color="Status",
-        text_auto=".2f",
-        labels={
-            "Status": "Nivel de desarrollo",
-            "Life expectancy": "Esperanza de vida promedio (años)"
-        },
-        title="Promedio de esperanza de vida por nivel de desarrollo"
-    )
-
-    st.plotly_chart(fig_status, use_container_width=True)
-
-    # Gráfico 2: Evolución anual
-    st.subheader("Evolución de la esperanza de vida")
-
-    resumen_anual = (
-        df_vida.groupby("Year")["Life expectancy"]
-        .mean()
-        .reset_index()
-    )
-
-    fig_anual = px.line(
-        resumen_anual,
-        x="Year",
-        y="Life expectancy",
-        markers=True,
-        labels={
-            "Year": "Año",
-            "Life expectancy": "Esperanza de vida promedio (años)"
-        },
-        title="Evolución del promedio de esperanza de vida"
-    )
-
-    st.plotly_chart(fig_anual, use_container_width=True)
-
-    # Gráfico 3: Escolaridad y esperanza de vida
-    st.subheader("Escolaridad y esperanza de vida")
-
-    datos_escolaridad = df_vida.dropna(
-        subset=["Schooling", "Life expectancy"]
-    )
-
-    fig_escolaridad = px.scatter(
-        datos_escolaridad,
-        x="Schooling",
-        y="Life expectancy",
-        color="Status",
-        hover_name="Country",
-        labels={
-            "Schooling": "Años de escolaridad",
-            "Life expectancy": "Esperanza de vida (años)",
-            "Status": "Nivel de desarrollo"
-        },
-        title="Relación entre escolaridad y esperanza de vida"
-    )
-
-    st.plotly_chart(fig_escolaridad, use_container_width=True)
-
-    # Gráfico 4: Mortalidad adulta y esperanza de vida
-    st.subheader("Mortalidad adulta y esperanza de vida")
-
-    datos_mortalidad = df_vida.dropna(
-        subset=["Adult Mortality", "Life expectancy"]
-    )
-
-    fig_mortalidad = px.scatter(
-        datos_mortalidad,
-        x="Adult Mortality",
-        y="Life expectancy",
-        color="Status",
-        hover_name="Country",
-        labels={
-            "Adult Mortality": "Mortalidad adulta",
-            "Life expectancy": "Esperanza de vida (años)",
-            "Status": "Nivel de desarrollo"
-        },
-        title="Relación entre mortalidad adulta y esperanza de vida"
-    )
-
-    st.plotly_chart(fig_mortalidad, use_container_width=True)
-
-    # Gráfico 5: Distribución por estatus
-    st.subheader("Distribución de la esperanza de vida")
-
-    fig_box = px.box(
-        df_vida,
-        x="Status",
-        y="Life expectancy",
-        color="Status",
-        labels={
-            "Status": "Nivel de desarrollo",
-            "Life expectancy": "Esperanza de vida (años)"
-        },
-        title="Distribución de la esperanza de vida por nivel de desarrollo"
-    )
-
-    st.plotly_chart(fig_box, use_container_width=True)
-
-# --------------------------------------------------
-# 7. Validación estadística: prueba t de Welch
-# --------------------------------------------------
-
-st.header("4. Validación estadística")
-
-st.write(
-    "En la Tarea 3 se aplicó una prueba t de Welch para comparar "
-    "el promedio de esperanza de vida entre países desarrollados "
-    "y países en desarrollo."
+datos_prueba = df.dropna(
+    subset=["Life expectancy", "Status"]
 )
 
-grupo_desarrollado = df[
-    (df["Status"] == "Developed")
-]["Life expectancy"].dropna()
+desarrollados = datos_prueba[
+    datos_prueba["Status"] == "Developed"
+]["Life expectancy"]
 
-grupo_desarrollo = df[
-    (df["Status"] == "Developing")
-]["Life expectancy"].dropna()
+en_desarrollo = datos_prueba[
+    datos_prueba["Status"] == "Developing"
+]["Life expectancy"]
 
-if len(grupo_desarrollado) > 1 and len(grupo_desarrollo) > 1:
+if len(desarrollados) > 1 and len(en_desarrollo) > 1:
 
-    resultado_t = stats.ttest_ind(
-        grupo_desarrollado,
-        grupo_desarrollo,
+    resultado = stats.ttest_ind(
+        desarrollados,
+        en_desarrollo,
         equal_var=False
     )
 
-    media_desarrollados = grupo_desarrollado.mean()
-    media_desarrollo = grupo_desarrollo.mean()
-    diferencia = media_desarrollados - media_desarrollo
+    diferencia = desarrollados.mean() - en_desarrollo.mean()
 
-    col1, col2, col3 = st.columns(3)
+    st.write(
+        f"El promedio de esperanza de vida de los países desarrollados "
+        f"fue de **{desarrollados.mean():.2f} años**, mientras que "
+        f"el de los países en desarrollo fue de "
+        f"**{en_desarrollo.mean():.2f} años**."
+    )
 
-    col1.metric("Promedio: desarrollados", f"{media_desarrollados:.2f} años")
-    col2.metric("Promedio: en desarrollo", f"{media_desarrollo:.2f} años")
-    col3.metric("Diferencia observada", f"{diferencia:.2f} años")
+    st.write(
+        f"La diferencia entre los promedios fue de "
+        f"**{diferencia:.2f} años**."
+    )
 
-    st.write(f"**Estadístico t:** {resultado_t.statistic:.4f}")
-    st.write(f"**Valor p:** {resultado_t.pvalue:.4e}")
-    st.write("**Nivel de significancia:** 0,05")
+    st.write(f"Valor p: **{resultado.pvalue:.4e}**")
 
-    if resultado_t.pvalue < 0.05:
+    if resultado.pvalue < 0.05:
         st.success(
-            "Se encontró evidencia estadística de una diferencia "
-            "entre los promedios de ambos grupos."
+            "Se encontró una diferencia estadísticamente significativa "
+            "entre los promedios de los dos grupos."
         )
     else:
         st.info(
-            "No se encontró evidencia estadística suficiente para "
-            "afirmar que los promedios sean diferentes."
+            "No se encontró evidencia estadística suficiente "
+            "para afirmar que los promedios son diferentes."
         )
 
     st.caption(
-        "Esta comparación identifica diferencias entre los grupos, "
-        "pero no demuestra que el nivel de desarrollo sea la causa "
-        "de las diferencias observadas. Además, los registros incluyen "
-        "observaciones de los mismos países en distintos años, por lo "
-        "que los resultados deben interpretarse con cautela."
+        "Nota: los datos contienen observaciones repetidas de países "
+        "en diferentes años. Esta posible dependencia debe tenerse "
+        "en cuenta al interpretar el resultado."
+    )
+
+else:
+    st.warning(
+        "No hay suficientes registros de ambos grupos para realizar "
+        "la comparación estadística."
     )
 
 # --------------------------------------------------
-# 8. Hallazgos y narrativa analítica
+# 7. Hallazgos y recomendaciones
 # --------------------------------------------------
 
-st.header("5. Hallazgos y narrativa analítica")
+st.header("4. Hallazgos y recomendaciones")
 
-st.subheader("¿Qué se analizó?")
+st.caption(
+    "Los siguientes hallazgos corresponden al análisis general "
+    "del conjunto de datos y no cambian con los filtros."
+)
 
-st.write("""
-Se analizó la esperanza de vida en 193 países durante el periodo
-comprendido entre 2000 y 2015, utilizando información relacionada con
-la salud, la educación y las condiciones económicas. El conjunto de
-datos contiene 2.938 registros y 22 variables. Para el análisis se
-consideraron indicadores como el nivel de desarrollo de los países,
-la escolaridad, la mortalidad adulta y la presencia de VIH/SIDA.
-""")
+st.subheader("¿Qué analicé?")
 
-st.subheader("¿Qué se encontró?")
+st.write(
+    "Se analizó la esperanza de vida de diferentes países entre "
+    "2000 y 2015, considerando su clasificación como desarrollados "
+    "o en desarrollo y otras variables relacionadas con las "
+    "condiciones de vida."
+)
 
-st.write("""
-La esperanza de vida promedio fue de 69,22 años. Al comparar los países
-según su nivel de desarrollo, se encontró un promedio de 79,20 años en
-los países desarrollados y de 67,11 años en los países en desarrollo.
-También se observó un aumento del promedio general, que pasó de 66,75
-años en 2000 a 71,62 años en 2015. En el análisis de relaciones, la
-escolaridad presentó una asociación positiva con la esperanza de vida,
-mientras que la mortalidad adulta presentó una asociación negativa.
-""")
+st.subheader("¿Qué encontré?")
 
-st.subheader("¿Qué significan estos resultados?")
+st.write(
+    "Los países desarrollados presentaron un promedio de esperanza "
+    "de vida superior al de los países en desarrollo. También se "
+    "observó una tendencia general de aumento de la esperanza de "
+    "vida durante el periodo estudiado. La escolaridad mostró una "
+    "relación positiva con esta variable, mientras que la mortalidad "
+    "adulta presentó una relación negativa."
+)
 
-st.write("""
-Los resultados muestran diferencias importantes en la esperanza de vida
-entre los grupos de países y una tendencia general de mejora durante el
-periodo estudiado. Las asociaciones encontradas permiten reconocer
-indicadores que se comportan conjuntamente con la esperanza de vida,
-pero no permiten establecer relaciones de causa y efecto. Por ello,
-es importante considerar las condiciones particulares de cada país y
-las limitaciones de la información disponible.
-""")
+st.subheader("¿Qué significa?")
 
-st.subheader("¿Qué se recomendaría?")
+st.write(
+    "Los resultados muestran diferencias entre los grupos de países "
+    "y asociaciones entre la esperanza de vida y algunas condiciones "
+    "sociales y de salud. Sin embargo, estas relaciones no permiten "
+    "afirmar que una variable sea la causa directa de otra."
+)
 
-st.write("""
-Se recomienda continuar fortaleciendo el seguimiento de los indicadores
-de salud y educación, especialmente en los países en desarrollo.
-También resulta conveniente mejorar la disponibilidad y calidad de los
-registros, para facilitar comparaciones más completas. Finalmente,
-estos resultados pueden servir como punto de partida para realizar
-estudios posteriores que profundicen en las diferencias entre países
-y en los factores relacionados con la esperanza de vida.
-""")
+st.subheader("¿Qué recomendaría?")
+
+st.write(
+    "Se recomienda fortalecer las estrategias relacionadas con la "
+    "educación, la prevención de enfermedades y el acceso a servicios "
+    "de salud. También sería conveniente realizar análisis adicionales "
+    "que permitan estudiar las diferencias entre países y su evolución "
+    "a lo largo del tiempo."
+)
 
 # --------------------------------------------------
-# 9. Acerca del análisis
+# 8. Acerca del análisis
 # --------------------------------------------------
 
-st.header("6. Acerca del análisis")
+st.header("Acerca del análisis")
 
-st.write("""
-**Fuente de datos:** Life Expectancy Data – Organización Mundial de la Salud
-(OMS), disponible en Kaggle.
+st.write(
+    "Este dashboard fue desarrollado en Python utilizando Streamlit "
+    "y Plotly. Se basa en el conjunto de datos Life Expectancy Data "
+    "de la Organización Mundial de la Salud, que contiene información "
+    "de diferentes países para el periodo 2000-2015."
+)
 
-**Periodo:** 2000–2015.
-
-**Cobertura:** 193 países.
-
-**Metodología:** análisis exploratorio de datos, estadística descriptiva,
-análisis de correlación y prueba t de Welch.
-
-**Herramientas:** Python, Pandas, SciPy, Plotly y Streamlit.
-
-Este dashboard presenta los resultados con fines académicos y descriptivos.
-Las asociaciones estadísticas no deben interpretarse como evidencia de
-causalidad.
-""")
-
-st.caption("Tarea 4 Comunicación de Resultados Mediantes Dashboard Interactivo– Especialización en Ciencia de Datos – UNAD")
