@@ -344,43 +344,29 @@ st.caption(
     "del conjunto de datos y no cambian con los filtros."
 )
 
-st.subheader("¿Qué analicé?")
+st.subheader("La educación y la esperanza de vida están relacionadas")
 
 st.write(
-    "Se analizó la esperanza de vida de diferentes países entre "
-    "2000 y 2015, considerando su clasificación como desarrollados "
-    "o en desarrollo y otras variables relacionadas con las "
-    "condiciones de vida."
+    "En los países analizados se encontró que aquellos con mayores "
+    "niveles de escolaridad generalmente también presentan una mayor "
+    "esperanza de vida. La relación observada fue de 0,75, lo que "
+    "indica una asociación positiva entre ambos aspectos."
 )
 
-st.subheader("¿Qué encontré?")
-
 st.write(
-    "Los países desarrollados presentaron un promedio de esperanza "
-    "de vida superior al de los países en desarrollo. También se "
-    "observó una tendencia general de aumento de la esperanza de "
-    "vida durante el periodo estudiado. La escolaridad mostró una "
-    "relación positiva con esta variable, mientras que la mortalidad "
-    "adulta presentó una relación negativa."
+    "Este resultado permite identificar que la educación y la "
+    "esperanza de vida tienden a comportarse de manera relacionada. "
+    "Sin embargo, no significa que estudiar más garantice vivir más "
+    "años, ya que también pueden influir factores como el acceso a "
+    "los servicios de salud, los ingresos y las condiciones de vida."
 )
 
-st.subheader("¿Qué significa?")
-
 st.write(
-    "Los resultados muestran diferencias entre los grupos de países "
-    "y asociaciones entre la esperanza de vida y algunas condiciones "
-    "sociales y de salud. Sin embargo, estas relaciones no permiten "
-    "afirmar que una variable sea la causa directa de otra."
-)
-
-st.subheader("¿Qué recomendaría?")
-
-st.write(
-    "Se recomienda fortalecer las estrategias relacionadas con la "
-    "educación, la prevención de enfermedades y el acceso a servicios "
-    "de salud. También sería conveniente realizar análisis adicionales "
-    "que permitan estudiar las diferencias entre países y su evolución "
-    "a lo largo del tiempo."
+    "A partir de este hallazgo, se recomienda considerar la educación "
+    "como uno de los aspectos importantes al analizar el bienestar "
+    "de la población y orientar iniciativas sociales. También es "
+    "conveniente complementar este análisis con otras variables "
+    "para comprender mejor las diferencias entre los países."
 )
 
 # --------------------------------------------------
